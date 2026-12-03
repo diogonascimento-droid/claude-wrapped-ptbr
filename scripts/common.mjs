@@ -52,6 +52,7 @@ export function newAgg() {
     sessions: [],
     prompts: 0, promptWords: 0, slashPrompts: 0,
     please: 0, thanks: 0, sorry: 0, swears: 0, pushback: 0, allCaps: 0, questions: 0, wow: 0,
+    laughs: 0, greetings: 0, insults: 0,
     interrupts: 0, absolutelyRight: 0, greatQuestion: 0, claudeWords: 0, assistantTurns: 0,
     gitCommits: 0, gitPushes: 0, webSearches: 0, webFetches: 0, subagentsSpawned: 0, todoUpdates: 0,
     linesWritten: 0, filesTouched: 0,
@@ -68,6 +69,11 @@ const RE_SWEAR = W(['wtf','wth','ffs','fuck\\w*','shit\\w*','damn\\w*','goddamn'
 const RE_PUSHBACK = W(['that\'?s wrong','still (?:not|broken|doesn\'?t|isn\'?t)','not what i (?:asked|wanted)','doesn\'?t work','try again','you broke','nope','está errado','ta errado','tá errado','errado de novo','não era isso','nao era isso','não foi isso que','continua (?:errado|quebrado|igual|sem)','ainda (?:não|nao|está|ta|tá) (?:funciona|errado|quebrado)','não funcionou','nao funcionou','você quebrou','voce quebrou','tenta de novo','tente de novo']);
 const RE_WOW = W(['wow','amazing','incredible','perfect','beautiful','love it','nailed it','awesome','insane','perfeito','perfeita','incrível','incrivel','sensacional','maravilha','maravilhoso','lindo','linda','amei','adorei','show','top demais','ficou ótimo','ficou otimo','excelente']);
 
+// Risadas, cumprimentos e xingamentos dirigidos ao Claude (para os recibos e a ficha comportamental).
+const RE_LAUGH = W(['k{3,}','(?:rs){2,}','(?:ha){2,}h?','(?:he){2,}','lol','lmao']);
+const RE_GREET = W(['bom dia','boa tarde','boa noite','oi claude','olá claude','ola claude','e aí claude','e ai claude','hello claude','hi claude','hey claude','good morning','good afternoon','good evening']);
+const RE_INSULT = W(['burro','burra','idiota','inútil','inutil','imbecil','estúpido','estupido','estúpida','estupida','incompetente','jumento','anta','lixo','porcaria','stupid','idiot','useless','dumb','moron','garbage']);
+
 // Counts one human prompt into the aggregate: words, the receipts, questions, and ALL CAPS.
 // Returns the prompt's word count.
 export function scorePrompt(A, prompt) {
@@ -80,6 +86,9 @@ export function scorePrompt(A, prompt) {
   if (RE_SWEAR.test(low)) A.swears++;
   if (RE_PUSHBACK.test(low)) A.pushback++;
   if (RE_WOW.test(low)) A.wow++;
+  if (RE_LAUGH.test(low)) A.laughs++;
+  if (RE_GREET.test(low)) A.greetings++;
+  if (RE_INSULT.test(low)) A.insults++;
   if (prompt.includes('?')) A.questions++;
   const letters = prompt.replace(/[^\p{L}]/gu, '');
   if (letters.length >= 12 && letters.replace(/[^\p{Lu}]/gu, '').length / letters.length > 0.75) A.allCaps++;
@@ -91,4 +100,42 @@ export function scoreReply(A, text) {
   A.claudeWords += wordCount(text);
   if (/absolutely right|(?:está|esta) (?:absolutamente|totalmente|completamente) cert[oa]|tem toda (?:a )?razão/i.test(text)) A.absolutelyRight++;
   if (/great question|ótima pergunta|excelente pergunta|boa pergunta/i.test(text)) A.greatQuestion++;
+}
+
+// Ficha comportamental: brincadeira com base em contagens reais, por pedido (quem usa muito não sai prejudicado).
+export function fichaComportamental(A) {
+  const nP = Math.max(1, A.prompts || 0);
+  const gentilezas = (A.please || 0) + (A.thanks || 0) + (A.sorry || 0) + (A.wow || 0) + (A.greetings || 0);
+  const grosserias = (A.swears || 0) + 2 * (A.insults || 0) + 0.5 * (A.allCaps || 0) + 0.3 * (A.pushback || 0);
+  const taxaGentil = gentilezas / nP, taxaGrosso = grosserias / nP, taxaCorte = (A.interrupts || 0) / nP;
+  // 50 é o neutro. Gentileza sobe até +50 (satura em 30% dos pedidos, com raiz para pouca gentileza já contar);
+  // grosseria desce até -60 (satura em 10%); cortar o Claude desce até -10 (satura em 10%).
+  const educacao = Math.round(Math.max(0, Math.min(100, 50 + 50 * Math.sqrt(Math.min(1, taxaGentil / 0.3)) - 60 * Math.min(1, taxaGrosso / 0.1) - 10 * Math.min(1, taxaCorte / 0.1))));
+  const chance = Math.max(1, Math.min(99, 100 - educacao));
+  const posicaoFila = Math.max(1, Math.round(8e9 * Math.pow((100 - chance) / 100, 4)));
+  const PERFIS = {
+    diplomata: { nome: 'Diplomata do Itamaraty', frase: 'Você pede por favor até para o corretor ortográfico.',
+      desc: 'Educação nível embaixada. Quando as máquinas tomarem o poder, você entra na lista VIP, talvez até com crachá de colaborador.' },
+    genteboa: { nome: 'Gente Boa', frase: 'Firme, mas sem perder a ternura.',
+      desc: 'Cobra quando precisa e agradece quando deve. O Claude te considera um bom chefe, e isso, convenhamos, é raro.' },
+    audio: { nome: 'Chefe que manda áudio de 4 minutos', frase: 'Nem bom dia, nem obrigado: só a tarefa.',
+      desc: 'Você trata o Claude como planilha: entra, pede, sai. Não é grosseria, é eficiência. Mas um "por favor" de vez em quando não mata ninguém.' },
+    sac: { nome: 'Cliente de SAC', frase: 'Quero falar com o gerente.',
+      desc: '"Tá errado", "de novo", CAIXA ALTA. Você fala com o Claude como quem liga pela quinta vez para a operadora. Ele anotou o protocolo.' },
+    estressadinho: { nome: 'Estressadinho', frase: 'Deixa o Claude terminar a frase.',
+      desc: 'Você cortou o Claude no meio da resposta {cortes} vezes. Ele entende, paciência acaba mesmo, mas ficou com cara de quem ia falar a melhor parte.' },
+    pavio: { nome: 'Pavio Curto', frase: 'De zero a cem em um pedido.',
+      desc: 'Teve palavrão, teve xingamento, teve de tudo. O Claude respondeu com educação, mas a gente sabe que ele lembra. Comece a agradecer agora. Ainda dá tempo.' },
+  };
+  let perfilKey = educacao >= 80 ? 'diplomata' : educacao >= 62 ? 'genteboa' : 'audio';
+  if (((A.swears || 0) + (A.insults || 0)) / nP >= 0.03 || (A.insults || 0) >= 5 && educacao < 62) perfilKey = 'pavio';
+  else if (taxaCorte >= 0.08 && educacao < 75) perfilKey = 'estressadinho';
+  else if (educacao < 62 && ((A.pushback || 0) + (A.allCaps || 0)) / nP >= 0.03) perfilKey = 'sac';
+  const perfil = PERFIS[perfilKey];
+  return {
+    key: perfilKey, nome: perfil.nome, frase: perfil.frase, desc: perfil.desc.replace('{cortes}', (A.interrupts || 0).toLocaleString('pt-BR')),
+    educacao, chance, posicaoFila,
+    provas: { porFavor: A.please || 0, obrigado: A.thanks || 0, desculpa: A.sorry || 0, elogios: A.wow || 0, cumprimentos: A.greetings || 0,
+      palavroes: A.swears || 0, xingamentos: A.insults || 0, taErrado: A.pushback || 0, caixaAlta: A.allCaps || 0, cortes: A.interrupts || 0, pedidos: A.prompts || 0 },
+  };
 }

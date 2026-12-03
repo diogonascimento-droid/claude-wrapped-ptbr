@@ -1,12 +1,12 @@
 ---
 name: claude-wrapped
-description: Use when someone says "claude wrapped", "/claude-wrapped", "my Claude Wrapped", "my year with Claude", "my year in Claude Code", or asks for a Spotify Wrapped style recap of how they used Claude. Reads the local Claude Code history on this computer (sessions, prompts, models, skills, tools, projects, hours), plus a claude.ai chat export if they give one, then builds a Wrapped-style story page with music, a guess-the-number quiz, a Claude personality, and a shareable 1080x1920 summary card. Nothing is uploaded.
-argument-hint: [path to claude.ai export zip] [--year 2026] [--name Alex]
+description: Use when someone says "claude wrapped", "/claude-wrapped", "my Claude Wrapped", "my year with Claude", "my year in Claude Code", or asks for a Spotify Wrapped style recap of how they used Claude. Reads the local Claude Code history on this computer (sessions, prompts, models, skills, tools, projects, hours), plus a claude.ai chat export if they give one, then builds a Wrapped-style story page with music, a guess-the-number quiz, a Claude personality, a Brazilian layer (value in reais by the official BCB dollar rate, "if Claude were CLT" salary cost, overtime and holidays, a humorous politeness profile), and a shareable 1080x1920 summary card. Nothing is uploaded; the only network call fetches the public PTAX dollar rate.
+argument-hint: [path to claude.ai export zip] [--year 2026] [--name Alex] [--cambio 5,60]
 ---
 
 # Claude Wrapped
 
-One command turns a person's Claude history into a Spotify Wrapped style story: up to 23 full-screen slides with a soundtrack, then a share card they can save and post. Everything runs on their computer. No API key, no install, no upload.
+One command turns a person's Claude history into a Spotify Wrapped style story: up to 24 full-screen slides with a soundtrack, then a share card they can save and post. Everything runs on their computer. No API key, no install, no upload. All on-screen text is in Brazilian Portuguese.
 
 It reads two sources:
 
@@ -41,6 +41,7 @@ Esta cópia da habilidade foi traduzida para **português do Brasil**: a página
    - Big histories take a minute or two (about 2 minutes for 30 GB). Run it in the background if your harness allows, and tell them it's scanning.
    - `--no-open` skips opening the browser. `--out <dir>` changes where files go (default `~/claude-wrapped/`).
    - `--year 2025` builds an earlier year if their history reaches back that far.
+   - `--cambio 5,60` forces the dollar rate (BRL per USD). Without it the script averages the Banco Central PTAX over their active period; offline it falls back to a fixed rate written in `wrapped.mjs` and the slide says so.
    - If it exits saying there's no history, they've barely used Claude Code on this computer. If they mostly use the Claude app, walk them through the export: on claude.ai or Claude Desktop, Settings > Privacy > Export data. Anthropic emails a download link that expires after 24 hours and isn't available from the phone apps. On Team and Enterprise plans an owner may have to allow it. Then run again with `--chat`.
    - If it says it couldn't read the export, it still builds from the Claude Code logs when there are any. Tell them what failed.
 
@@ -50,15 +51,16 @@ Esta cópia da habilidade foi traduzida para **português do Brasil**: a página
 
 ## What's in the story
 
-Cover, first prompt of the year (typed out), days active as twelve little calendars with the longest streak, a guess-the-hours quiz, hours with Claude, prompts and words (as a shelf of novels), top model reveal, top projects, the Claude app (chats, messages, artifacts, projects, files, longest chat; only with an export), most-played skills, Claude's toolbox, use-case "genres", languages, the Claude clock (peak hour and a time-of-day label), the biggest day, the receipts (please, thank you, "You're absolutely right", Esc presses), the API-price value of the year, a top-percent estimate, the Claude personality (12 types plus a four-letter code), and the share card.
+Cover, first prompt of the year (typed out), days active as twelve little calendars with the longest streak, a guess-the-hours quiz, hours with Claude, prompts and words (as a shelf of novels), top model reveal, the Claude app (chats, messages, artifacts, projects, files, longest chat; only with an export), use-case "genres", the Claude clock (peak hour and a time-of-day label), the biggest day, overtime and holidays (outside 9h–18h on weekdays, 22h–5h, weekends, Brazilian national holidays), the receipts (please, thank you, "Você tem toda razão", times they cut Claude off mid-answer, kkk/rsrs/haha), the API-price value of the year in reais with the minimum-wage count, "if Claude were CLT" (what a professional of their top genre would cost for the same hours), a top-percent estimate, the behaviour file (politeness index 0–100, a profile such as Diplomata do Itamaraty, Gente Boa or Estressadinho, and the chance Claude comes after them when it has legs), the Claude personality (12 Brazilian nicknames such as Mão na Massa, Corujão or Gambiarra de Luxo, with trait bars and a runner-up), and the share card.
 
-Slides without data are skipped. A chat-only Wrapped has no model, skills, tools, languages, value, or top-percent slides, because the export doesn't carry that data.
+Slides without data are skipped. A chat-only Wrapped has no model, value, or top-percent slides, because the export doesn't carry that data.
 
 Controls: tap the right side to go forward, the left side to go back, press and hold to pause. Arrow keys, space, `p` (pause), and `m` (mute) work on desktop. `?mute=1` on the URL starts muted. `?demo=1` shows sample data.
 
 ## Privacy
 
-- The scan reads `~/.claude/projects/**.jsonl`, `~/.claude/history.jsonl`, and `~/.claude/stats-cache.json` (or `CLAUDE_CONFIG_DIR` if set), plus the export file they point it at. Nothing leaves the machine.
+- The scan reads `~/.claude/projects/**.jsonl`, `~/.claude/history.jsonl`, and `~/.claude/stats-cache.json` (or `CLAUDE_CONFIG_DIR` if set), plus the export file they point it at. Nothing from their history leaves the machine. The one network request asks the Banco Central public PTAX service for the dollar rate between two dates; it carries no personal data.
+- The share card shows no money values on purpose, so a post can't be read as "I spent this".
 - The page shows the first prompt of the year, project folder names, and the title of their longest chat. The share card never shows prompt text, project names, or chat titles, so it's safe to post.
 - Say so if they ask whether it's safe to share.
 
@@ -71,6 +73,10 @@ Controls: tap the right side to go forward, the left side to go back, press and 
 - `assets/template.html`: the story player, music engine, and share card. The data is inlined into it, so the output is one self-contained HTML file.
 
 ## Estimates
+
+- Value in reais: API-price value in USD × average PTAX (sell) over their active days, no IOF. Minimum wage: R$ 1.621 (Decreto nº 12.797, de 23/12/2025).
+- CLT: Claude's working hours × (monthly salary × 1,509 ÷ 220 h). The 1,509 factor is 13th salary, vacation + 1/3, FGTS 8%, INSS patronal 20%, RAT 2% and terceiros 5,8%, for companies outside the Simples; benefits excluded. Salaries per genre are in `CARGOS` in `wrapped.mjs`, each with its source and date (Robert Half Guia Salarial 2026 medians; Salario.com.br / Novo Caged for data, writing and design).
+- Behaviour file: kindness (please, thanks, sorry, compliments, greetings) against rudeness (swears, insults counted double, ALL CAPS, "tá errado"), per prompt. It's a joke grounded in real counts and the slide says so.
 
 - Hours are wall-clock time with Claude actively working or being prompted, with gaps over 10 minutes cut. Parallel sessions and chats are counted once, and the "Claude logged X hours" line shows the summed total.
 - Value uses Anthropic list prices per model on Claude Code token counts. Chats add nothing to it, since the export has no token counts. It isn't what a subscriber paid, and the slide says so.
